@@ -1,12 +1,12 @@
 """Quantum walk on the energy levels of an oscillator, driven through a qubit.
 
-The walker lives on the Fock states |0>, |1>, |2>, ... and the qubit (g, e) plays the coin.
-One step is a red pulse followed by a blue pulse:
+The walker lives on the Fock states |0>, |1>, |2>, ... (the energy levels) and the qubit (g, e) is
+the coin. One step is a red pulse followed by a blue pulse:
 
     red   (Jaynes-Cummings)        |e, n> <-> |g, n+1>
     blue  (anti-Jaynes-Cummings)   |g, n> <-> |e, n+1>
 
-Both rotate their pairs of states by an angle theta * sqrt(n+1), so the size of a hop
+Both rotate their pairs of states by an angle theta * sqrt(n+1), so the chance to hop
 depends on where the walker is. States are arrays of shape (2, levels): psi[G], psi[E].
 """
 
@@ -25,12 +25,15 @@ def sqrt_coupling(n):
 
 
 def uniform_coupling(n):
-    """Same coupling for every level: the ordinary, linear quantum walk."""
+    """Same coupling for every level: the ordinary quantum walk."""
     return np.ones(np.shape(n))
 
 
 def lamb_dicke_coupling(eta):
-    """Coupling of a trapped ion beyond the Lamb-Dicke limit. eta = 0 gives sqrt(n+1)."""
+    """Coupling of a trapped ion for any Lamb-Dicke parameter eta. eta = 0 gives sqrt(n+1).
+
+    It is the matrix element <n| exp(i eta (a + a^dagger)) |n+1> divided by i eta.
+    """
     def coupling(n):
         return np.exp(-(eta**2) / 2) * eval_genlaguerre(n, 1, eta**2) / np.sqrt(n + 1.0)
     return coupling
@@ -53,10 +56,12 @@ def _rotate(psi, theta, coupling, lower, upper):
 
 
 def red_pulse(psi, theta, coupling=sqrt_coupling):
+    """exp[theta/2 (|e><g| a - |g><e| a^dagger)]: moves |e, n> to |g, n+1> and back."""
     return _rotate(psi, theta, coupling, lower=E, upper=G)
 
 
 def blue_pulse(psi, theta, coupling=sqrt_coupling):
+    """exp[theta/2 (|e><g| a^dagger - |g><e| a)]: moves |g, n> to |e, n+1> and back."""
     return _rotate(psi, theta, coupling, lower=G, upper=E)
 
 
@@ -84,8 +89,9 @@ def walk(psi, steps, theta, theta_blue=None, coupling=sqrt_coupling):
 def walk_with_dephasing(psi, steps, theta, gamma, coupling=sqrt_coupling):
     """Walk with a noisy oscillator frequency. Returns P[k, n].
 
-    After each pulse the coherence between |n> and |m> shrinks by exp(-gamma (n-m)^2 / 2).
-    gamma = 0 is the quantum walk and gamma = infinity a classical random walk.
+    Each pulse adds a random phase n * phi, with a new Gaussian phi of variance gamma. On average
+    the coherence between |n> and |m> shrinks by exp(-gamma (n-m)^2 / 2). gamma = 0 is the quantum
+    walk and gamma = infinity a classical random walk.
     """
     levels = psi.shape[1]
     n = np.arange(levels)
@@ -106,7 +112,7 @@ def walk_with_dephasing(psi, steps, theta, gamma, coupling=sqrt_coupling):
 
 
 def walls(theta, count=3):
-    """Levels where a pulse is a full turn, so that no population crosses."""
+    """Levels n where the pulse between n and n+1 is a full turn, for the sqrt(n+1) coupling."""
     return (2 * np.pi * np.arange(1, count + 1) / theta) ** 2 - 1
 
 
@@ -126,6 +132,6 @@ def variance(p):
 
 
 def mandel_q(p):
-    """-1 for a Fock state, 0 for a coherent state, positive for wider distributions."""
+    """(variance - mean) / mean: -1 for a Fock state, 0 for a coherent state, more for wider ones."""
     level = np.asarray(mean(p))
     return np.divide(variance(p) - level, level, out=np.zeros(level.shape), where=level > 0)

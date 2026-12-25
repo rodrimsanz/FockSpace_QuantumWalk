@@ -1,22 +1,23 @@
 import numpy as np
 import pytest
+from scipy.linalg import expm
 
 from walk import (E, G, blue_pulse, fock_state, lamb_dicke_coupling, mandel_q, mean, red_pulse, sqrt_coupling,
                   uniform_coupling, variance, walk, walk_with_dephasing, walls)
 
 
 def step_of_2023(g, e, theta):
-    """Update rules of the first version of this repository, written for the bulk levels."""
-    levels = len(g)
-    a = np.concatenate([[0], np.sqrt(np.arange(levels))]) * theta / 2  # a[l] belongs to n = l - 1
-    g, e = np.concatenate([[0], g, [0, 0]]), np.concatenate([[0], e, [0, 0]])
-    new_g, new_e = np.zeros(levels), np.zeros(levels)
-    for l in range(2, levels - 1):
-        new_e[l - 1] = np.sin(a[l]) * (-e[l - 2] * np.sin(a[l - 1]) + g[l - 1] * np.cos(a[l - 1])) + np.cos(a[l]) * (
-            e[l] * np.cos(a[l + 1]) + g[l + 1] * np.sin(a[l + 1]))
-        new_g[l - 1] = -np.sin(a[l + 1]) * (e[l + 1] * np.cos(a[l + 2]) + g[l + 2] * np.sin(a[l + 2])) + np.cos(
-            a[l + 1]) * (-e[l - 1] * np.sin(a[l]) + g[l] * np.cos(a[l]))
-    return new_g, new_e
+    """Update rules copied from the first version of this repository. Its index l is the level n = l - 2."""
+    size = len(g) + 4
+    a = np.sqrt(np.maximum(np.arange(size) - 1, 0)) * theta / 2
+    g, e = np.pad(g, 2), np.pad(e, 2)
+    new_g, new_e = np.zeros((2, size))
+    for l in range(2, size - 2):
+        new_e[l] = np.sin(a[l - 1]) * (-e[l - 2] * np.sin(a[l - 2]) + g[l - 1] * np.cos(a[l - 2])) + np.cos(
+            a[l - 1]) * (e[l] * np.cos(a[l]) + g[l + 1] * np.sin(a[l]))
+        new_g[l] = -np.sin(a[l]) * (e[l + 1] * np.cos(a[l + 1]) + g[l + 2] * np.sin(a[l + 1])) + np.cos(
+            a[l]) * (-e[l - 1] * np.sin(a[l - 1]) + g[l] * np.cos(a[l - 1]))
+    return new_g[2:-2], new_e[2:-2]
 
 
 def test_one_step_agrees_with_the_first_version():
@@ -32,12 +33,11 @@ def test_one_step_agrees_with_the_first_version():
 def test_history_agrees_with_the_first_version():
     _, p = walk(fock_state(0, 200, (1.0, 1.0)), 100, 2.0)
     first_version = np.array([3.05350051, 4.72444945, 7.70382745, 7.5679178, 6.307832])
-    np.testing.assert_allclose(mean(p)[[1, 2, 5, 10, 100]], first_version - 2, atol=1e-7)  # levels counted from 2
+    # the first version added 2 to every level in its averages
+    np.testing.assert_allclose(mean(p)[[1, 2, 5, 10, 100]], first_version - 2, atol=1e-7)
 
 
 def test_pulses_match_the_jaynes_cummings_hamiltonians():
-    from scipy.linalg import expm
-
     levels, theta = 12, 0.7
     a = np.diag(np.sqrt(np.arange(1, levels)), 1)
     raise_qubit = np.array([[0, 0], [1, 0]])  # |e><g|
@@ -66,12 +66,20 @@ def test_exact_wall_cannot_be_crossed():
     assert p[:, 10:].max() < 1e-20
 
 
-def test_linear_walk_is_ballistic_and_nonlinear_walk_is_trapped():
+def test_equal_hops_are_ballistic_and_growing_hops_are_trapped():
     start = fock_state(1, 400, (1.0, 1.0))
-    _, linear = walk(start, 100, 2.0, coupling=uniform_coupling)
+    _, equal = walk(start, 100, 2.0, coupling=uniform_coupling)
     _, trapped = walk(start, 100, 2.0)
-    assert mean(linear[100]) == pytest.approx(2 * mean(linear[50]), rel=0.05)
+    assert mean(equal[100]) == pytest.approx(2 * mean(equal[50]), rel=0.05)
     assert trapped[:, :10].sum(axis=1).min() > 0.9
+
+
+def test_interference_keeps_the_walker_inside_a_leaky_trap():
+    start = fock_state(1, 120, (1.0, 1.0))
+    _, quantum = walk(start, 5000, 2.0)
+    classical = walk_with_dephasing(start, 5000, 2.0, np.inf)
+    assert quantum[4000:, :10].sum(axis=1).mean() == pytest.approx(0.965, abs=0.01)
+    assert classical[-1, :10].sum() == pytest.approx(0.822, abs=0.001)
 
 
 def test_small_pulses_displace_the_oscillator():
@@ -101,7 +109,9 @@ def test_dephasing_limits():
 def test_couplings():
     n = np.arange(50)
     np.testing.assert_allclose(lamb_dicke_coupling(0)(n), sqrt_coupling(n))
-    assert np.all(lamb_dicke_coupling(0.1)(n) < sqrt_coupling(n))
+    a = np.diag(np.sqrt(np.arange(1, 150)), 1)
+    kick = expm(0.2j * (a + a.T))
+    np.testing.assert_allclose(lamb_dicke_coupling(0.2)(n), kick[n, n + 1] / 0.2j, atol=1e-12)
 
 
 def test_statistics():

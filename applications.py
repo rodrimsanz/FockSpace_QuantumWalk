@@ -29,13 +29,14 @@ def trapping_angle(target):
     return 2 * np.pi / np.sqrt(target + 1)
 
 
-def pump(target, cycles, loss=0.0, thermal=0.0, angle_error=0.0, levels=None):
-    """Repeat: reset the qubit to e, apply the red pulse. The walker climbs and gets stuck.
+def pump(target, cycles, loss=0.0, thermal=0.0, angle_error=0.0):
+    """Repeat: reset the qubit to e, apply the red pulse. The walker climbs and stops at the wall.
 
-    `loss` is the energy decay per cycle and `thermal` the mean number of quanta of the
-    environment. Only populations are needed. Returns P[cycle, n], starting from |0>.
+    The energy decays at a rate `loss` per cycle, to an environment with `thermal` quanta on
+    average. The qubit always starts in e, so the populations follow a closed equation.
+    Returns P[cycle, n], starting from |0>.
     """
-    levels = levels or 2 * target + 12
+    levels = 5 * (target + 1)  # the second wall, at 4 * (target + 1) - 1, is inside
     n = np.arange(levels)
     up = np.sin(trapping_angle(target) * (1 + angle_error) * np.sqrt(n + 1) / 2) ** 2
     up[-1] = 0
@@ -54,7 +55,11 @@ def pump(target, cycles, loss=0.0, thermal=0.0, angle_error=0.0, levels=None):
 
 
 def cat_state(displacement, levels):
-    """Limit of many small steps: (|+y>|i b> + |-y>|-i b>) / sqrt 2, from |g, 0>."""
+    """Limit of many small steps, exp[-i b sigma_y (a + a^dagger)] |g, 0>, with b = displacement.
+
+    It is (|+y>|-ib> + |-y>|ib>) / sqrt 2: two coherent states, one for each state |g> +- i|e> of
+    the qubit. In the basis g, e the amplitudes are real: g holds the even levels and e the odd ones.
+    """
     n = np.arange(levels)
     log_factorial = np.concatenate([[0], np.cumsum(np.log(n[1:]))])
     size = np.exp(-(displacement**2) / 2 + n * np.log(displacement) - log_factorial / 2)
@@ -71,7 +76,10 @@ def digital_cat(displacement, steps, levels=120):
 
 
 def wigner(amplitudes, x, p):
-    """Wigner function of a pure oscillator state given by its Fock amplitudes."""
+    """Wigner function W[p, x] of a pure oscillator state given by its Fock amplitudes.
+
+    Units: x = (a + a^dagger) / sqrt 2 and hbar = 1. The integral of W is 1 and |W| <= 1/pi.
+    """
     y = np.linspace(-9, 9, 721)
     points = np.concatenate([x[:, None] + y, x[:, None] - y])
     wave = np.zeros(points.shape, dtype=complex)
