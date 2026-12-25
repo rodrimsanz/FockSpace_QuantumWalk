@@ -8,7 +8,7 @@ These effects are known (see [What was known before](#what-was-known-before)). T
 
 ![A walk with equal hops and the walk on an oscillator](figures/equal_and_growing_hops.png)
 
-*Same initial state, $(|g\rangle+|e\rangle)|1\rangle/\sqrt{2}$, and same pulse angle, $\theta=2$. With equal hops the walker runs away at constant speed. With the coupling of an oscillator most of it stays below the first wall.*
+*Same initial state (level 1, qubit in an equal superposition of g and e) and same pulse angle, θ = 2. With equal hops the walker runs away at constant speed. With the coupling of an oscillator most of it stays below the first wall.*
 
 ## The walk
 
